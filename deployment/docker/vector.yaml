@@ -1,0 +1,179 @@
+# This file isn't part of the deployment, it's here to use for testing
+# transformations via the vector CLI.
+# ------------------------------------------------------------------------------
+
+api:
+  enabled: true
+
+sources:
+  # for local testing, can use curl to send data
+  # head -n 1 all.log | while read -r row; do curl -v  -H 'content-type: application/json' --data "$row" "http://localhost:8000/cloudflare"; done
+  http_server:
+    type: http_server
+    address: "0.0.0.0:8000"
+    decoding:
+      codec: json
+    framing:
+      method: newline_delimited
+    path_key: "vector_http_path"
+    strict_path: false
+    headers:
+      - "*"
+
+sinks:
+  # print metric output to console to test
+  stdout:
+    type: console
+    inputs:
+#      - cloudflare_logpush_metrics
+#      - http_routes.cloudflare
+#      - http_routes.vpc
+#      - http_routes.alb
+    target: stdout
+    encoding:
+      codec: json
+
+   # use prometheus remote_write to vmagent
+#  local_vm:
+#    type: prometheus_remote_write
+#    inputs:
+#      - cloudflare_logpush_metrics
+#    endpoint: http://docker-vmagent-1:8428/api/v1/write
+#    healthcheck:
+#      enabled: false
+
+  # have vmagent scrape metrics from vector (same as prod)
+  local_vm_exporter:
+    type: prometheus_exporter
+    inputs:
+      - cloudflare_logpush_metrics
+
+transforms:
+  # process logs differently based on path
+  http_routes:
+    type: route
+    inputs:
+      - http_server
+    reroute_unmatched: false
+    route:
+      cloudflare: match(string!(.vector_http_path), r'cloudflare')
+      vpc: match(string!(.vector_http_path), r'vpc')
+      alb: match(string!(.vector_http_path), r'alb')
+
+  cloudflare_logpush_metrics:
+    type: log_to_metric
+    inputs:
+      - http_routes.cloudflare
+    metrics:
+      - field: "OriginResponseDurationMs"
+        name: 'cloudflare_request_duration_ms'
+        increment_by_value: true
+        kind: incremental
+        type: histogram
+        tags:
+          timestamp: "{{EdgeStartTimestamp}}"
+          host: "{{ClientRequestHost}}"
+          user_agent: "{{ClientRequestUserAgent}}"
+          bot_score: "{{ BotScore }}"
+          client_asn: "{{ ClientASN }}"
+          client_city: "{{ ClientCity }}"
+          client_country: "{{ ClientCountry }}"
+          client_ip: "{{ ClientIP }}"
+          client_request_host: "{{ ClientRequestHost }}"
+          client_request_method: "{{ ClientRequestMethod }}"
+          client_request_path: "{{ ClientRequestPath }}"
+          client_request_protocol: "{{ ClientRequestProtocol }}"
+          client_request_referer: "{{ ClientRequestReferer }}"
+          client_request_scheme: "{{ ClientRequestScheme }}"
+          client_request_uri: "{{ ClientRequestURI }}"
+          client_request_user_agent: "{{ ClientRequestUserAgent }}"
+          edge_request_host: "{{ EdgeRequestHost }}"
+          edge_response_bytes: "{{ EdgeResponseBytes }}"
+          edge_response_content_type: "{{ EdgeResponseContentType }}"
+          edge_response_status: "{{ EdgeResponseStatus }}"
+          edge_server_ip: "{{ EdgeServerIP }}"
+          edge_start_timestamp: "{{ EdgeStartTimestamp }}"
+          edge_time_to_first_byte_ms: "{{ EdgeTimeToFirstByteMs }}"
+          ja3hash: "{{ JA3Hash }}"
+          ja4: "{{ JA4 }}"
+          origin_response_status: "{{ OriginResponseStatus }}"
+          ray_id: "{{ RayID }}"
+          security_action: "{{ SecurityAction }}"
+          security_rule_description: "{{ SecurityRuleDescription }}"
+          security_rule_id: "{{ SecurityRuleID }}"
+          verified_bot_category: "{{ VerifiedBotCategory }}"
+          waf_attack_score: "{{ WAFAttackScore }}"
+      - name: 'cloudflare_response_status_code'
+        field: "EdgeResponseStatus"
+        kind: incremental
+        type: counter
+        tags:
+          timestamp: "{{EdgeStartTimestamp}}"
+          host: "{{ClientRequestHost}}"
+          user_agent: "{{ClientRequestUserAgent}}"
+          bot_score: "{{ BotScore }}"
+          client_asn: "{{ ClientASN }}"
+          client_city: "{{ ClientCity }}"
+          client_country: "{{ ClientCountry }}"
+          client_ip: "{{ ClientIP }}"
+          client_request_host: "{{ ClientRequestHost }}"
+          client_request_method: "{{ ClientRequestMethod }}"
+          client_request_path: "{{ ClientRequestPath }}"
+          client_request_protocol: "{{ ClientRequestProtocol }}"
+          client_request_referer: "{{ ClientRequestReferer }}"
+          client_request_scheme: "{{ ClientRequestScheme }}"
+          client_request_uri: "{{ ClientRequestURI }}"
+          client_request_user_agent: "{{ ClientRequestUserAgent }}"
+          edge_request_host: "{{ EdgeRequestHost }}"
+          edge_response_bytes: "{{ EdgeResponseBytes }}"
+          edge_response_content_type: "{{ EdgeResponseContentType }}"
+          edge_response_status: "{{ EdgeResponseStatus }}"
+          edge_server_ip: "{{ EdgeServerIP }}"
+          edge_start_timestamp: "{{ EdgeStartTimestamp }}"
+          edge_time_to_first_byte_ms: "{{ EdgeTimeToFirstByteMs }}"
+          ja3hash: "{{ JA3Hash }}"
+          ja4: "{{ JA4 }}"
+          origin_response_status: "{{ OriginResponseStatus }}"
+          ray_id: "{{ RayID }}"
+          security_action: "{{ SecurityAction }}"
+          security_rule_description: "{{ SecurityRuleDescription }}"
+          security_rule_id: "{{ SecurityRuleID }}"
+          verified_bot_category: "{{ VerifiedBotCategory }}"
+          waf_attack_score: "{{ WAFAttackScore }}"
+      - field: "CacheResponseBytes"
+        name: 'cloudflare_response_size_bytes'
+        kind: incremental
+        type: counter
+        tags:
+          timestamp: "{{EdgeStartTimestamp}}"
+          host: "{{ClientRequestHost}}"
+          user_agent: "{{ClientRequestUserAgent}}"
+          bot_score: "{{ BotScore }}"
+          client_asn: "{{ ClientASN }}"
+          client_city: "{{ ClientCity }}"
+          client_country: "{{ ClientCountry }}"
+          client_ip: "{{ ClientIP }}"
+          client_request_host: "{{ ClientRequestHost }}"
+          client_request_method: "{{ ClientRequestMethod }}"
+          client_request_path: "{{ ClientRequestPath }}"
+          client_request_protocol: "{{ ClientRequestProtocol }}"
+          client_request_referer: "{{ ClientRequestReferer }}"
+          client_request_scheme: "{{ ClientRequestScheme }}"
+          client_request_uri: "{{ ClientRequestURI }}"
+          client_request_user_agent: "{{ ClientRequestUserAgent }}"
+          edge_request_host: "{{ EdgeRequestHost }}"
+          edge_response_bytes: "{{ EdgeResponseBytes }}"
+          edge_response_content_type: "{{ EdgeResponseContentType }}"
+          edge_response_status: "{{ EdgeResponseStatus }}"
+          edge_server_ip: "{{ EdgeServerIP }}"
+          edge_start_timestamp: "{{ EdgeStartTimestamp }}"
+          edge_time_to_first_byte_ms: "{{ EdgeTimeToFirstByteMs }}"
+          ja3hash: "{{ JA3Hash }}"
+          ja4: "{{ JA4 }}"
+          origin_response_status: "{{ OriginResponseStatus }}"
+          ray_id: "{{ RayID }}"
+          security_action: "{{ SecurityAction }}"
+          security_rule_description: "{{ SecurityRuleDescription }}"
+          security_rule_id: "{{ SecurityRuleID }}"
+          verified_bot_category: "{{ VerifiedBotCategory }}"
+          waf_attack_score: "{{ WAFAttackScore }}"

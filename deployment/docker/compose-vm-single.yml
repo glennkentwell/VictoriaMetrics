@@ -14,6 +14,8 @@ services:
     command:
       - "--promscrape.config=/etc/prometheus/prometheus.yml"
       - "--remoteWrite.url=http://victoriametrics:8428/api/v1/write"
+      # - "-enableMetadata=false"
+      # - "-promscrape.maxScrapeSize=33554432"
     restart: always
   # VictoriaMetrics instance, a single process responsible for
   # storing metrics and serve read requests.
@@ -92,6 +94,22 @@ services:
     ports:
       - 9093:9093
     restart: always
+
+  vector:
+    image: timberio/vector:0.54.0-debian
+    volumes:
+      - ./vector.yaml:/etc/vector/vector.yaml:ro
+    command:
+      - "--config=/etc/vector/vector.yaml"
+      - "--watch-config"
+      - "--verbose"
+    ports:
+      - 8686:8686
+      - 8000:8000
+      - 9598:9598
+    restart: always
+    environment:
+      - VECTOR_LOG=INFO
 
 volumes:
   vmagentdata: {}
